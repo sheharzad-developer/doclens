@@ -262,7 +262,7 @@ function App() {
 
           <footer>
             <span>DocLens · AI + DevOps Portfolio Project</span>
-            <span>Built with React, FastAPI and AWS</span>
+            <span>Built with React, FastAPI and Docker</span>
           </footer>
         </div>
       </section>
