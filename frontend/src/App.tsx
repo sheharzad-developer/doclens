@@ -115,7 +115,7 @@ function App() {
         <div className="content-container">
           <section className="hero">
             <span className="eyebrow">YOUR AI RESEARCH WORKSPACE</span>
-            <h1>Chat with your documents.</h1>
+            <h1>Search your documents</h1>
             <p>
               Upload a PDF, explore its contents, and find the information
               that matters — without searching every page manually.
