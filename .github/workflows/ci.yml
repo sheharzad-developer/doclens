@@ -1,5 +1,5 @@
 
-name: AskDoc AI CI
+name: DocLens CI
 
 on:
   push:

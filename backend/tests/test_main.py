@@ -60,10 +60,10 @@ def test_extract_pdf_pages():
     pdf = fitz.open()
 
     page1 = pdf.new_page()
-    page1.insert_text((72, 72), "AskDoc AI first page")
+    page1.insert_text((72, 72), "DocLens first page")
 
     page2 = pdf.new_page()
-    page2.insert_text((72, 72), "AskDoc AI second page")
+    page2.insert_text((72, 72), "DocLens second page")
 
     pdf_bytes = pdf.tobytes()
     pdf.close()
@@ -72,9 +72,9 @@ def test_extract_pdf_pages():
 
     assert len(pages) == 2
     assert pages[0]["page"] == 1
-    assert "AskDoc AI first page" in pages[0]["text"]
+    assert "DocLens first page" in pages[0]["text"]
     assert pages[1]["page"] == 2
-    assert "AskDoc AI second page" in pages[1]["text"]
+    assert "DocLens second page" in pages[1]["text"]
 
 
 def test_extract_pdf_pages_skips_empty_pages():
@@ -96,12 +96,12 @@ def test_extract_pdf_pages_skips_empty_pages():
 def test_search_returns_matching_chunks(monkeypatch):
     class FakeRAGService:
         def search(self, question: str, top_k: int = 3):
-            assert question == "What is AskDoc AI?"
+            assert question == "What is DocLens?"
             assert top_k == 2
 
             return [
                 {
-                    "text": "AskDoc AI searches uploaded documents.",
+                    "text": "DocLens searches uploaded documents.",
                     "score": 0.92,
                     "filename": "guide.pdf",
                     "page": 1,
@@ -113,13 +113,13 @@ def test_search_returns_matching_chunks(monkeypatch):
 
         response = client.post(
             "/search",
-            json={"question": "What is AskDoc AI?", "top_k": 2},
+            json={"question": "What is DocLens?", "top_k": 2},
         )
 
     assert response.status_code == 200
     data = response.json()
     assert len(data["results"]) == 1
-    assert data["results"][0]["text"] == "AskDoc AI searches uploaded documents."
+    assert data["results"][0]["text"] == "DocLens searches uploaded documents."
     assert data["results"][0]["filename"] == "guide.pdf"
 
 
@@ -149,8 +149,8 @@ def test_search_removes_exact_duplicate_chunks(monkeypatch):
     service.model = None
     service.index = None
     service.chunks = [
-        "AskDoc AI supports PDF search.",
-        "AskDoc AI supports PDF search.",
+        "DocLens supports PDF search.",
+        "DocLens supports PDF search.",
     ]
     service.metadata = [
         {"filename": "guide.pdf", "page": 1},
@@ -176,7 +176,7 @@ def test_search_removes_exact_duplicate_chunks(monkeypatch):
     results = service.search("How does PDF search work?", top_k=2)
 
     assert len(results) == 1
-    assert results[0]["text"] == "AskDoc AI supports PDF search."
+    assert results[0]["text"] == "DocLens supports PDF search."
     assert results[0]["filename"] == "guide.pdf"
     assert results[0]["page"] == 1
     assert results[0]["score"] == pytest.approx(0.95)

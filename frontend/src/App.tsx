@@ -82,9 +82,9 @@ function App() {
     <main className="app-shell">
       <aside className="sidebar">
         <div className="brand">
-          <div className="brand-icon">A</div>
+          <div className="brand-icon">D</div>
           <div>
-            <strong>AskDoc AI</strong>
+            <strong>DocLens</strong>
             <span>Document intelligence</span>
           </div>
         </div>
@@ -261,7 +261,7 @@ function App() {
           </section>
 
           <footer>
-            <span>AskDoc AI · AI + DevOps Portfolio Project</span>
+            <span>DocLens · AI + DevOps Portfolio Project</span>
             <span>Built with React, FastAPI and AWS</span>
           </footer>
         </div>

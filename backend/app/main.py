@@ -18,7 +18,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="AI RAG Document Assistant",
+    title="DocLens",
     description="Upload PDF documents and retrieve relevant passages",
     version="0.2.0",
     lifespan=lifespan,
@@ -44,7 +44,7 @@ class SearchRequest(BaseModel):
 @app.get("/")
 def root():
     return {
-        "message": "AI RAG Document Assistant API",
+        "message": "DocLens API",
         "status": "running",
     }
 
