@@ -342,7 +342,7 @@
 }
 
 .document-card strong,
-.document-card span {
+.document-card div span {
   display: block;
   overflow-wrap: anywhere;
 }

@@ -15,6 +15,20 @@ export interface SearchResult {
   page: number;
 }
 
+async function getErrorMessage(
+  response: Response,
+  fallback: string,
+): Promise<string> {
+  const { detail } = await response.json().catch(() => ({}));
+
+  // FastAPI sends validation errors as a list of objects, not a string.
+  if (Array.isArray(detail)) {
+    return detail.map((item) => item.msg).join(". ") || fallback;
+  }
+
+  return detail || fallback;
+}
+
 export async function uploadPdf(file: File): Promise<UploadResponse> {
   const formData = new FormData();
   formData.append("file", file);
@@ -25,8 +39,7 @@ export async function uploadPdf(file: File): Promise<UploadResponse> {
   });
 
   if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
-    throw new Error(error.detail || "PDF upload failed");
+    throw new Error(await getErrorMessage(response, "PDF upload failed"));
   }
 
   return response.json();
@@ -47,8 +60,9 @@ export async function searchDocuments(
   });
 
   if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
-    throw new Error(error.detail || "Document search failed");
+    throw new Error(
+      await getErrorMessage(response, "Document search failed"),
+    );
   }
 
   const data = await response.json();

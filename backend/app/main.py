@@ -55,14 +55,16 @@ def health_check():
 
 
 @app.post("/documents/upload")
-async def upload_document(file: UploadFile = File(...)):
+def upload_document(file: UploadFile = File(...)):
+    # A plain function runs in a worker thread, so parsing and embedding a
+    # large PDF does not block every other request.
     if file.content_type != "application/pdf":
         raise HTTPException(
             status_code=415,
             detail="Please upload a PDF file",
         )
 
-    content = await file.read(MAX_PDF_BYTES + 1)
+    content = file.file.read(MAX_PDF_BYTES + 1)
 
     if len(content) > MAX_PDF_BYTES:
         raise HTTPException(

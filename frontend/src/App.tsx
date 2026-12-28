@@ -191,6 +191,7 @@ function App() {
                 <textarea
                   id="question"
                   rows={5}
+                  maxLength={1000}
                   value={question}
                   onChange={(event) => setQuestion(event.target.value)}
                   placeholder="e.g. What are the main findings in this document?"
@@ -199,7 +200,11 @@ function App() {
                   <span>✳</span>
                   Ask a question about the uploaded document.
                 </div>
-                <button className="primary-button" type="submit">
+                <button
+                  className="primary-button"
+                  type="submit"
+                  disabled={loading}
+                >
                   Find relevant passages <span>→</span>
                 </button>
               </form>

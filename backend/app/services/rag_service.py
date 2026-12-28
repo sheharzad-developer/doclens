@@ -1,10 +1,15 @@
 
+from threading import Lock
+
 import faiss
 import numpy as np
 from sentence_transformers import SentenceTransformer
 
 
 class RAGService:
+    # Requests run in worker threads; keep index, chunks and metadata in step.
+    _lock = Lock()
+
     def __init__(self):
         self.model = SentenceTransformer(
             "sentence-transformers/all-MiniLM-L6-v2"
@@ -31,12 +36,13 @@ class RAGService:
         )
         embeddings = np.asarray(embeddings, dtype=np.float32)
 
-        if self.index is None:
-            self.index = faiss.IndexFlatIP(embeddings.shape[1])
+        with self._lock:
+            if self.index is None:
+                self.index = faiss.IndexFlatIP(embeddings.shape[1])
 
-        self.index.add(embeddings)
-        self.chunks.extend(chunks)
-        self.metadata.extend(metadata)
+            self.index.add(embeddings)
+            self.chunks.extend(chunks)
+            self.metadata.extend(metadata)
 
         return len(chunks)
 
@@ -60,8 +66,13 @@ class RAGService:
             dtype=np.float32,
         )
 
-        count = min(top_k, len(self.chunks))
-        scores, indices = self.index.search(query_embedding, count)
+        # Rank every chunk so skipped duplicates can be replaced by the
+        # next best passages instead of shrinking the results.
+        with self._lock:
+            scores, indices = self.index.search(
+                query_embedding,
+                len(self.chunks),
+            )
 
         results = []
         seen_chunks = set()
@@ -85,5 +96,8 @@ class RAGService:
                 "score": float(score),
                 **self.metadata[chunk_index],
             })
+
+            if len(results) == top_k:
+                break
 
         return results

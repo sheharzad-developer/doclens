@@ -180,3 +180,82 @@ def test_search_removes_exact_duplicate_chunks(monkeypatch):
     assert results[0]["filename"] == "guide.pdf"
     assert results[0]["page"] == 1
     assert results[0]["score"] == pytest.approx(0.95)
+
+
+def test_search_fills_top_k_when_document_is_indexed_twice():
+    import numpy as np
+    from app.services.rag_service import RAGService
+
+    vectors = {
+        "alpha": [1.0, 0.0],
+        "beta": [0.8, 0.6],
+        "gamma": [0.6, 0.8],
+    }
+
+    class FakeModel:
+        def encode(self, texts, **kwargs):
+            return np.array(
+                [vectors.get(text, [1.0, 0.0]) for text in texts],
+                dtype=np.float32,
+            )
+
+    service = RAGService.__new__(RAGService)
+    service.model = FakeModel()
+    service.index = None
+    service.chunks = []
+    service.metadata = []
+
+    chunks = list(vectors)
+    metadata = [{"filename": "guide.pdf", "page": n} for n in (1, 2, 3)]
+    service.add_documents(chunks, metadata)
+    service.add_documents(chunks, metadata)
+
+    results = service.search("question", top_k=3)
+
+    assert [result["text"] for result in results] == ["alpha", "beta", "gamma"]
+
+
+def test_api_stays_responsive_while_indexing(monkeypatch):
+    from threading import Event, Thread
+
+    indexing_started = Event()
+    finish_indexing = Event()
+
+    class SlowRAGService:
+        def add_documents(self, chunks, metadata):
+            indexing_started.set()
+            finish_indexing.wait(timeout=5)
+            return len(chunks)
+
+    pdf = fitz.open()
+    pdf.new_page().insert_text((72, 72), "Some text")
+    pdf_bytes = pdf.tobytes()
+    pdf.close()
+
+    uploads = []
+
+    with TestClient(app) as client:
+        monkeypatch.setattr(app.state, "rag", SlowRAGService(), raising=False)
+
+        def upload():
+            uploads.append(client.post(
+                "/documents/upload",
+                files={"file": ("guide.pdf", pdf_bytes, "application/pdf")},
+            ))
+
+        upload_thread = Thread(target=upload)
+        upload_thread.start()
+        assert indexing_started.wait(timeout=5)
+
+        health = client.get("/health")
+        answered_during_indexing = not finish_indexing.is_set() and (
+            upload_thread.is_alive()
+        )
+
+        finish_indexing.set()
+        upload_thread.join(timeout=5)
+
+    assert health.status_code == 200
+    assert answered_during_indexing
+    assert uploads[0].status_code == 200
+    assert uploads[0].json()["chunks_indexed"] == 1
