@@ -1,21 +1,33 @@
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import "./App.css";
-import { uploadPdf, searchDocuments } from "./api";
-import type { SearchResult, UploadResponse } from "./api";
+import {
+  deleteDocument,
+  listDocuments,
+  searchDocuments,
+  uploadPdf,
+} from "./api";
+import type { SavedDocument, SearchResult } from "./api";
 
 function App() {
   const [file, setFile] = useState<File | null>(null);
-  const [documentInfo, setDocumentInfo] =
-    useState<UploadResponse | null>(null);
+  const [documents, setDocuments] = useState<SavedDocument[]>([]);
+  const [selectedId, setSelectedId] = useState("");
   const [question, setQuestion] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
 
+  useEffect(() => {
+    listDocuments()
+      .then(setDocuments)
+      .catch(() =>
+        setMessage("Could not load your documents. Is the backend running?")
+      );
+  }, []);
+
   function handleFileChange(selectedFile?: File) {
     setFile(selectedFile ?? null);
-    setDocumentInfo(null);
     setResults([]);
     setMessage("");
   }
@@ -31,15 +43,51 @@ function App() {
     setResults([]);
 
     try {
-      const data = await uploadPdf(file);
-      setDocumentInfo(data);
+      const { already_indexed, ...saved } = await uploadPdf(file);
 
+      setDocuments((current) => [
+        saved,
+        ...current.filter((document) => document.id !== saved.id),
+      ]);
+      setSelectedId(saved.id);
       setMessage(
-        `Successfully indexed ${data.filename}: ${data.chunks_indexed} chunks.`
+        already_indexed
+          ? `This PDF is already saved as ${saved.filename}.`
+          : `Successfully indexed ${saved.filename}: ${saved.chunks} chunks.`
       );
     } catch (error) {
       setMessage(
         error instanceof Error ? error.message : "PDF upload failed."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleDelete(document: SavedDocument) {
+    if (!window.confirm(`Delete ${document.filename}? This can't be undone.`)) {
+      return;
+    }
+
+    setLoading(true);
+    setMessage("");
+
+    try {
+      await deleteDocument(document.id);
+
+      setDocuments((current) =>
+        current.filter((other) => other.id !== document.id)
+      );
+      setResults((current) =>
+        current.filter((result) => result.document_id !== document.id)
+      );
+      setSelectedId((current) => (current === document.id ? "" : current));
+      setMessage(`Deleted ${document.filename}.`);
+    } catch (error) {
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : "Could not delete the document."
       );
     } finally {
       setLoading(false);
@@ -61,7 +109,7 @@ function App() {
     setResults([]);
 
     try {
-      const data = await searchDocuments(question);
+      const data = await searchDocuments(question, selectedId || undefined);
       setResults(data);
 
       if (data.length === 0) {
@@ -163,17 +211,35 @@ function App() {
                 Index document <span>→</span>
               </button>
 
-              {documentInfo && (
-                <div className="document-card">
-                  <span className="file-icon small">PDF</span>
-                  <div>
-                    <strong>{documentInfo.filename}</strong>
-                    <span>
-                      {documentInfo.pages_processed} pages ·{" "}
-                      {documentInfo.chunks_indexed} chunks indexed
-                    </span>
-                  </div>
-                </div>
+              {documents.length > 0 && (
+                <>
+                  <h3 className="documents-heading">Your documents</h3>
+                  <ul className="document-list">
+                    {documents.map((document) => (
+                      <li className="document-card" key={document.id}>
+                        <span className="file-icon small">PDF</span>
+                        <div>
+                          <strong>{document.filename}</strong>
+                          <span>
+                            {document.pages} pages · {document.chunks} chunks ·{" "}
+                            {new Date(
+                              document.uploaded_at
+                            ).toLocaleDateString()}
+                          </span>
+                        </div>
+                        <button
+                          className="delete-button"
+                          type="button"
+                          disabled={loading}
+                          aria-label={`Delete ${document.filename}`}
+                          onClick={() => handleDelete(document)}
+                        >
+                          Delete
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </>
               )}
             </section>
 
@@ -187,6 +253,19 @@ function App() {
               </div>
 
               <form onSubmit={handleSearch}>
+                <label htmlFor="document">Search in</label>
+                <select
+                  id="document"
+                  value={selectedId}
+                  onChange={(event) => setSelectedId(event.target.value)}
+                >
+                  <option value="">All documents</option>
+                  {documents.map((document) => (
+                    <option key={document.id} value={document.id}>
+                      {document.filename}
+                    </option>
+                  ))}
+                </select>
                 <label htmlFor="question">What would you like to know?</label>
                 <textarea
                   id="question"
@@ -198,7 +277,7 @@ function App() {
                 />
                 <div className="search-hint">
                   <span>✳</span>
-                  Ask a question about the uploaded document.
+                  Ask a question about your saved documents.
                 </div>
                 <button
                   className="primary-button"

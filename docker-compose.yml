@@ -4,6 +4,8 @@ services:
       context: ./backend
     ports:
       - "8000:8000"
+    volumes:
+      - documents:/app/data
     restart: unless-stopped
 
   frontend:
@@ -17,3 +19,6 @@ services:
     depends_on:
       - backend
     restart: unless-stopped
+
+volumes:
+  documents:
