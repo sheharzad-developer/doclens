@@ -2,15 +2,22 @@
 const API_URL =
   import.meta.env.VITE_API_URL || "http://localhost:8000";
 
-export interface UploadResponse {
+export interface SavedDocument {
+  id: string;
   filename: string;
-  pages_processed: number;
-  chunks_indexed: number;
+  pages: number;
+  chunks: number;
+  uploaded_at: string;
+}
+
+export interface UploadResponse extends SavedDocument {
+  already_indexed: boolean;
 }
 
 export interface SearchResult {
   text: string;
   score: number;
+  document_id: string;
   filename: string;
   page: number;
 }
@@ -27,6 +34,32 @@ async function getErrorMessage(
   }
 
   return detail || fallback;
+}
+
+export async function listDocuments(): Promise<SavedDocument[]> {
+  const response = await fetch(`${API_URL}/documents`);
+
+  if (!response.ok) {
+    throw new Error(
+      await getErrorMessage(response, "Could not load documents"),
+    );
+  }
+
+  const data = await response.json();
+  return data.documents;
+}
+
+export async function deleteDocument(id: string): Promise<void> {
+  const response = await fetch(`${API_URL}/documents/${id}`, {
+    method: "DELETE",
+  });
+
+  // A document that is already gone needs no error.
+  if (!response.ok && response.status !== 404) {
+    throw new Error(
+      await getErrorMessage(response, "Could not delete the document"),
+    );
+  }
 }
 
 export async function uploadPdf(file: File): Promise<UploadResponse> {
@@ -47,6 +80,7 @@ export async function uploadPdf(file: File): Promise<UploadResponse> {
 
 export async function searchDocuments(
   question: string,
+  documentId?: string,
 ): Promise<SearchResult[]> {
   const response = await fetch(`${API_URL}/search`, {
     method: "POST",
@@ -56,6 +90,7 @@ export async function searchDocuments(
     body: JSON.stringify({
       question,
       top_k: 3,
+      document_id: documentId,
     }),
   });
 

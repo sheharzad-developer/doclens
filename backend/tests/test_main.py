@@ -95,9 +95,10 @@ def test_extract_pdf_pages_skips_empty_pages():
 
 def test_search_returns_matching_chunks(monkeypatch):
     class FakeRAGService:
-        def search(self, question: str, top_k: int = 3):
+        def search(self, question, top_k=3, document_id=None):
             assert question == "What is DocLens?"
             assert top_k == 2
+            assert document_id is None
 
             return [
                 {
@@ -142,49 +143,11 @@ def test_search_rejects_top_k_out_of_range():
 
     assert response.status_code == 422
 
-def test_search_removes_exact_duplicate_chunks(monkeypatch):
-    from app.services.rag_service import RAGService
 
-    service = RAGService.__new__(RAGService)
-    service.model = None
-    service.index = None
-    service.chunks = [
-        "DocLens supports PDF search.",
-        "DocLens supports PDF search.",
-    ]
-    service.metadata = [
-        {"filename": "guide.pdf", "page": 1},
-        {"filename": "guide.pdf", "page": 1},
-    ]
-
-    class FakeIndex:
-        def search(self, query_embedding, count):
-            import numpy as np
-            return (
-                np.array([[0.95, 0.90]], dtype=np.float32),
-                np.array([[0, 1]], dtype=np.int64),
-            )
-
-    class FakeModel:
-        def encode(self, *args, **kwargs):
-            import numpy as np
-            return np.array([[1.0, 0.0]], dtype=np.float32)
-
-    service.index = FakeIndex()
-    service.model = FakeModel()
-
-    results = service.search("How does PDF search work?", top_k=2)
-
-    assert len(results) == 1
-    assert results[0]["text"] == "DocLens supports PDF search."
-    assert results[0]["filename"] == "guide.pdf"
-    assert results[0]["page"] == 1
-    assert results[0]["score"] == pytest.approx(0.95)
-
-
-def test_search_fills_top_k_when_document_is_indexed_twice():
+def test_search_fills_top_k_with_unique_passages(monkeypatch, data_dir):
     import numpy as np
-    from app.services.rag_service import RAGService
+    from app.services import rag_service
+    from app.services.document_store import DocumentStore
 
     vectors = {
         "alpha": [1.0, 0.0],
@@ -193,22 +156,25 @@ def test_search_fills_top_k_when_document_is_indexed_twice():
     }
 
     class FakeModel:
+        def __init__(self, *args):
+            pass
+
         def encode(self, texts, **kwargs):
             return np.array(
                 [vectors.get(text, [1.0, 0.0]) for text in texts],
                 dtype=np.float32,
             )
 
-    service = RAGService.__new__(RAGService)
-    service.model = FakeModel()
-    service.index = None
-    service.chunks = []
-    service.metadata = []
+    monkeypatch.setattr(rag_service, "SentenceTransformer", FakeModel)
+    service = rag_service.RAGService(DocumentStore(data_dir))
+    chunks = [
+        {"page": page, "text": text}
+        for page, text in enumerate(vectors, start=1)
+    ]
 
-    chunks = list(vectors)
-    metadata = [{"filename": "guide.pdf", "page": n} for n in (1, 2, 3)]
-    service.add_documents(chunks, metadata)
-    service.add_documents(chunks, metadata)
+    # Two different files that contain the same passages.
+    service.add_document("guide.pdf", b"first file", chunks)
+    service.add_document("copy.pdf", b"second file", chunks)
 
     results = service.search("question", top_k=3)
 
@@ -222,10 +188,10 @@ def test_api_stays_responsive_while_indexing(monkeypatch):
     finish_indexing = Event()
 
     class SlowRAGService:
-        def add_documents(self, chunks, metadata):
+        def add_document(self, filename, content, chunks):
             indexing_started.set()
             finish_indexing.wait(timeout=5)
-            return len(chunks)
+            return {"filename": filename, "chunks": len(chunks)}, True
 
     pdf = fitz.open()
     pdf.new_page().insert_text((72, 72), "Some text")
@@ -258,4 +224,4 @@ def test_api_stays_responsive_while_indexing(monkeypatch):
     assert health.status_code == 200
     assert answered_during_indexing
     assert uploads[0].status_code == 200
-    assert uploads[0].json()["chunks_indexed"] == 1
+    assert uploads[0].json()["chunks"] == 1
